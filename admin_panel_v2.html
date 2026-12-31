@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TelePhone - Admin Control Panel</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        wa: {
+                            teal: '#008069',
+                            tealDark: '#005C4B',
+                            tealLight: '#25D366',
+                            headerDark: '#202C33',
+                            bgDark: '#111B21',
+                            hoverDark: '#2A3942'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-[#0B141A] text-[#E9EDEF] font-sans min-h-screen">
+
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none px-4 w-full max-w-sm"></div>
+
+    <!-- PIN LOCK SCREEN -->
+    <div id="admin-pin-lock" class="fixed inset-0 z-40 bg-[#0B141A] flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-wa-headerDark border border-gray-700 rounded-2xl p-6 shadow-2xl space-y-5 text-center">
+            <div class="w-16 h-16 rounded-2xl bg-[#008069]/20 text-[#25D366] flex items-center justify-center text-3xl mx-auto border border-[#25D366]/30">
+                <i class="fa-solid fa-shield-halved"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-extrabold text-white">TelePhone Admin Panel</h1>
+                <p class="text-xs text-gray-400 mt-1">Enter Admin PIN to control your messenger app live</p>
+            </div>
+            <div class="space-y-3 text-left">
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 mb-1">Admin PIN (Default: 1234)</label>
+                    <input id="admin-pin-input" type="password" inputmode="numeric" placeholder="Enter PIN"
+                           onkeydown="if(event.key==='Enter') unlockAdminPanel()"
+                           class="w-full bg-[#111B21] border border-gray-700 rounded-xl px-4 py-3 text-center text-lg font-extrabold tracking-widest text-white focus:outline-none focus:ring-2 focus:ring-[#25D366]">
+                </div>
+                <button onclick="unlockAdminPanel()" class="w-full py-3 rounded-xl bg-[#008069] hover:bg-[#006a57] text-white font-bold text-sm shadow-lg transition active:scale-95">
+                    Unlock Admin Control Panel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ADMIN DASHBOARD -->
+    <div id="admin-dashboard" class="hidden max-w-6xl mx-auto p-4 sm:p-6 space-y-6 pb-24">
+        <!-- HEADER -->
+        <header class="flex flex-wrap items-center justify-between gap-3 bg-wa-headerDark border border-gray-700/80 rounded-2xl p-4 sm:px-6 shadow-xl">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-[#008069] text-white flex items-center justify-center text-xl shadow">
+                    <i class="fa-solid fa-sliders"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-lg sm:text-xl font-extrabold text-white">TelePhone Admin Control</h1>
+                        <span id="rtdb-status-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-[#25D366] border border-[#25D366]/30">
+                            RTDB Synced
+                        </span>
+                    </div>
+                    <p class="text-xs text-gray-400">App, AI & Call Controls · Chats & Contacts · Call Logs & Signals · CSV · Firebase & PIN</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <a href="./index.html" class="px-3.5 py-2 rounded-xl bg-[#2A3942] hover:bg-[#374A54] text-xs font-bold text-[#25D366] border border-[#25D366]/30 transition flex items-center gap-1.5"><i class="fa-solid fa-arrow-up-right-from-square"></i>Open App</a>
+                <button onclick="syncNow()" class="px-3.5 py-2 rounded-xl bg-[#111B21] hover:bg-wa-hoverDark border border-gray-700 text-xs font-bold text-[#25D366] flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-rotate"></i> Sync Now
+                </button>
+                <button onclick="lockAdminPanel()" class="px-3.5 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-xs font-bold text-red-400 flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-lock"></i> Lock
+                </button>
+            </div>
+        </header>
+
+        <!-- STATS ROW -->
+        <section class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+            <div class="bg-wa-headerDark border border-gray-700/70 rounded-2xl p-4">
+                <p class="text-xs text-gray-400 font-semibold">Active Chats</p>
+                <p id="stat-chats-count" class="text-2xl font-extrabold text-white mt-1">0</p>
+            </div>
+            <div class="bg-wa-headerDark border border-gray-700/70 rounded-2xl p-4">
+                <p class="text-xs text-gray-400 font-semibold">A–Z Contacts</p>
+                <p id="stat-contacts-count" class="text-2xl font-extrabold text-[#25D366] mt-1">0</p>
+            </div>
+            <div class="bg-wa-headerDark border border-gray-700/70 rounded-2xl p-4">
+                <p class="text-xs text-gray-400 font-semibold">Call Logs & Signals</p>
+                <p id="stat-calls-count" class="text-2xl font-extrabold text-sky-400 mt-1">0</p>
+            </div>
+            <div class="bg-wa-headerDark border border-gray-700/70 rounded-2xl p-4">
+                <p class="text-xs text-gray-400 font-semibold">App Mode</p>
+                <p id="stat-app-mode" class="text-lg font-extrabold text-emerald-400 mt-1.5">Live</p>
+            </div>
+        </section>
+
+        <!-- NAVIGATION TABS -->
+        <nav class="flex items-center gap-2 overflow-x-auto pb-1">
+            <button data-tab="controls" onclick="switchTab('controls')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition bg-[#008069] text-white shadow">
+                <i class="fa-solid fa-tower-broadcast mr-1.5"></i>App, AI & Call Controls
+            </button>
+            <button data-tab="chats" onclick="switchTab('chats')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition bg-wa-headerDark text-gray-300 hover:bg-wa-hoverDark border border-gray-700/70">
+                <i class="fa-solid fa-address-book mr-1.5"></i>Chats & Contacts
+            </button>
+            <button data-tab="calls" onclick="switchTab('calls')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition bg-wa-headerDark text-gray-300 hover:bg-wa-hoverDark border border-gray-700/70">
+                <i class="fa-solid fa-phone-volume mr-1.5"></i>Call Logs & Signals
+            </button>
+            <button data-tab="csv" onclick="switchTab('csv')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition bg-wa-headerDark text-gray-300 hover:bg-wa-hoverDark border border-gray-700/70">
+                <i class="fa-solid fa-file-csv mr-1.5"></i>CSV Import / Export
+            </button>
+            <button data-tab="firebase" onclick="switchTab('firebase')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition bg-wa-headerDark text-gray-300 hover:bg-wa-hoverDark border border-gray-700/70">
+                <i class="fa-solid fa-database mr-1.5"></i>Firebase, PIN & Broadcast
+            </button>
+            <button data-tab="newsettings" onclick="switchTab('newsettings')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition bg-wa-headerDark text-gray-300 hover:bg-wa-hoverDark border border-gray-700/70">
+                <i class="fa-solid fa-wand-magic-sparkles mr-1.5 text-[#25D366]"></i>New Setting (+ Add Future Options)
+            </button>
+        </nav>
+
+        <!-- TAB 1: APP, AI & CALL CONTROLS -->
+        <section id="tab-controls" class="admin-tab-panel grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="bg-wa-headerDark border border-gray-700/70 rounded-2xl p-5 space-y-4 shadow-lg">
+                <h2 class="font-extrabold text-base text-white flex items-center gap-2">
+                    <i class="fa-solid fa-sliders text-[#25D366]"></i> App & Call Controls
+                </h2>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 mb-1">App Display Title</label>
+                    <input id="cfg-app-title" type="text" placeholder="TelePhone"
+                           class="w-full bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-white focus:outline-none focus:ring-2 focus:ring-[#25D366]">
+                </div>
+
+                <div class="flex items-center justify-between p-3.5 rounded-xl bg-[#111B21] border border-gray-800">
+                    <div>
+                        <p class="text-sm font-bold text-white">Maintenance Mode</p>
+                        <p class="text-xs text-gray-400">Lock user messenger screen with maintenance notice</p>
+                    </div>
+                    <input id="cfg-maintenance-mode" type="checkbox" class="w-5 h-5 accent-[#25D366] cursor-pointer">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 mb-1">Maintenance Reason Message</label>
+                    <input id="cfg-maintenance-reason" type="text" placeholder="Admin has temporarily paused messenger access."
+                           class="w-full bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#25D366]">
+                </div>
+
+                <div class="flex items-center justify-between p-3.5 rounded-xl bg-[#111B21] border border-gray-800">
+                    <div>
+                        <p class="text-sm font-bold text-white">Lock All Calls</p>
+                        <p class="text-xs text-gray-400">Block incoming/outgoing audio & video calls</p>
+                    </div>
+                    <input id="cfg-call-lock" type="checkbox" class="w-5 h-5 accent-red-500 cursor-pointer">
+                </div>
+
+                <button onclick="saveAdminConfig()" class="w-full py-3 rounded-xl bg-[#008069] hover:bg-[#006a57] text-white font-bold text-sm shadow-lg transition active:scale-95">
+                    Save & Push App & Call Controls
+                </button>
+            </div>
+
+            <div class="bg-wa-headerDark border border-gray-700/70 rounded-2xl p-5 space-y-4 shadow-lg">
+                <h2 class="font-extrabold text-base text-white flex items-center gap-2">
+                    <i class="fa-solid fa-robot text-[#25D366]"></i> TelePhone AI Controls
+                </h2>
+
+                <div class="flex items-center justify-between p-3.5 rounded-xl bg-[#111B21] border border-gray-800">
+                    <div>
+                        <p class="text-sm font-bold text-white">Enable TelePhone AI</p>
+                        <p class="text-xs text-gray-400">Show and allow AI assistant chat in user app</p>
+                    </div>
+                    <input id="cfg-ai-enabled" type="checkbox" class="w-5 h-5 accent-[#25D366] cursor-pointer">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 mb-1">AI Welcome Message</label>
+                    <textarea id="cfg-ai-welcome" rows="3"
+                              class="w-full bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#25D366]"></textarea>
+                </div>
+
+                <div class="p-3.5 rounded-xl bg-[#111B21] border border-gray-800 space-y-1">
+                    <p class="text-xs font-bold text-[#25D366]">Live Sync Status</p>
+                    <p class="text-xs text-gray-400">Changes saved here immediately update local state and sync to Firebase Realtime Database under <code class="text-gray-200">facetoface_shared_v1/admin</code>.</p>
+                </div>
+
+                <button onclick="saveAdminConfig()" class="w-full py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-sm transition">
+                    Update AI Configuration
+                </button>
+            </div>
+        </section>
+
+        <!-- TAB 2: CHATS & CONTACTS -->
+        <section id="tab-chats" class="admin-tab-panel hidden grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="bg-wa-headerDark border border-gray-700/70 rounded-2xl p-5 space-y-5 shadow-lg">
+                <div class="space-y-3">
+                    <h2 class="font-extrabold text-base text-white flex items-center gap-2">
+                        <i class="fa-solid fa-user-plus text-[#25D366]"></i> Add Contact / Call Room
+                    </h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input id="admin-add-name" type="text" placeholder="Contact Name (e.g. Rashed Khan)"
+                               class="bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2 text-sm text-white">
+                        <input id="admin-add-phone" type="tel" placeholder="+8801711000099"
+                               class="bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2 text-sm text-white">
+                    </div>
+                    <button onclick="addContactFromAdmin()" class="w-full py-2.5 rounded-xl bg-[#008069] hover:bg-[#006a57] text-white font-bold text-xs transition">
+                        Add to A–Z Contacts & Sync RTDB
+                    </button>
+                </div>
+
+                <div class="space-y-2 pt-3 border-t border-gray-800">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-xs font-extrabold uppercase tracking-wider text-gray-400">A–Z Contacts Directory</h3>
+                        <span id="az-contacts-badge" class="text-[11px] font-bold text-[#25D366]">0 contacts</span>
+                    </div>
+                    <div id="admin-az-contacts-list" class="max-h-64 overflow-y-auto space-y-2 pr-1"></div>
+                </div>
+            </div>
+
+            <div class="bg-wa-headerDark border border-gray-700/70 rounded-2xl p-5 space-y-3 shadow-lg">
+                <h2 class="font-extrabold text-base text-white flex items-center gap-2">
+                    <i class="fa-solid fa-comments text-[#25D366]"></i> Active Conversations & Block Control
+                </h2>
+                <div id="admin-conversations-list" class="max-h-96 overflow-y-auto space-y-2 pr-1"></div>
+            </div>
+        </section>
+
+        <!-- TAB 3: CALL LOGS & SIGNALS -->
+        <section id="tab-calls" class="admin-tab-panel hidden grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="bg-wa-headerDark border border-gray-700/70 rounded-2xl p-5 space-y-4 shadow-lg">
+                <h2 class="font-extrabold text-base text-white flex items-center gap-2">
+                    <i class="fa-solid fa-signal text-[#25D366]"></i> Log Call / Signal Event
+                </h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input id="call-peer-name" type="text" placeholder="Peer Name"
+                           class="bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2 text-sm text-white">
+                    <input id="call-peer-phone" type="tel" placeholder="+88017..."
+                           class="bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2 text-sm text-white">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <select id="call-type-select" class="bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2 text-sm text-white">
+                        <option value="Audio Call">Audio Call</option>
+                        <option value="Video Call">Video Call</option>
+                        <option value="WebRTC Signal">WebRTC Signal</option>
+                    </select>
+                    <select id="call-status-select" class="bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2 text-sm text-white">
+                        <option value="Connected">Connected</option>
+                        <option value="Missed">Missed</option>
+                        <option value="Signal Ping">Signal Ping</option>
+                        <option value="Blocked">Blocked</option>
+                    </select>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="addCallLogEntry()" class="flex-1 py-2.5 rounded-xl bg-[#008069] hover:bg-[#006a57] text-white font-bold text-xs transition">
+                        Add Call / Signal Log
+                    </button>
+                    <button onclick="clearCallLogs()" class="px-4 py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 font-bold text-xs transition">
+                        Clear Logs
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-wa-headerDark border border-gray-700/70 rounded-2xl p-5 space-y-3 shadow-lg">
+                <h2 class="font-extrabold text-base text-white flex items-center gap-2">
+                    <i class="fa-solid fa-clock-rotate-left text-[#25D366]"></i> Recent Call Logs & Signals
+                </h2>
+                <div id="admin-call-logs-list" class="max-h-80 overflow-y-auto space-y-2 pr-1"></div>
+            </div>
+        </section>
+
+        <!-- TAB 4: CSV IMPORT / EXPORT -->
+        <section id="tab-csv" class="admin-tab-panel hidden">
+            <div class="bg-wa-headerDark border border-gray-700/70 rounded-2xl p-5 sm:p-6 space-y-5 shadow-lg">
+                <div class="space-y-1.5">
+                    <h2 class="font-extrabold text-lg text-white flex items-center gap-2">
+                        <i class="fa-solid fa-file-csv text-[#25D366]"></i> CSV Import / Export
+                    </h2>
+                    <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
+                        CSV ফরম্যাট: <code class="px-1.5 py-0.5 rounded bg-[#111B21] text-[#25D366] font-bold">Name,Phone</code> (যেমন: <code class="px-1.5 py-0.5 rounded bg-[#111B21] text-white">Rashed Khan,+8801711000099</code>)। ফাইল সিলেক্ট করলে A–Z কন্টাক্টে যুক্ত ও রিয়েল-টাইমে সিঙ্ক হবে।
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- IMPORT CONTACTS CSV -->
+                    <div class="p-4 rounded-2xl bg-[#111B21] border border-gray-800 space-y-3">
+                        <p class="text-sm font-extrabold text-white">Import Contacts CSV (A–Z Auto Sort + RTDB Sync)</p>
+                        <input id="csv-contacts-file" type="file" accept=".csv,text/csv" onchange="handleContactsCSVFile(event)" class="hidden">
+                        <button onclick="document.getElementById('csv-contacts-file').click()"
+                                class="w-full py-3 px-4 rounded-xl bg-[#008069] hover:bg-[#006a57] text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow transition active:scale-95">
+                            <i class="fa-solid fa-upload"></i> Import Contacts CSV
+                        </button>
+                        <p id="csv-import-status" class="text-[11px] text-gray-400">Select a .csv file with Name,Phone columns.</p>
+                    </div>
+
+                    <!-- EXPORT ACTIONS -->
+                    <div class="p-4 rounded-2xl bg-[#111B21] border border-gray-800 space-y-2.5">
+                        <p class="text-sm font-extrabold text-white">Export Data to CSV</p>
+                        <button onclick="exportAZContactsCSV()"
+                                class="w-full py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#25D366] font-bold text-xs flex items-center justify-between transition">
+                            <span><i class="fa-solid fa-download mr-2"></i>Export A–Z Contacts CSV</span>
+                            <i class="fa-solid fa-arrow-up-right-from-square text-[11px]"></i>
+                        </button>
+                        <button onclick="exportConversationsCSV()"
+                                class="w-full py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-sky-300 font-bold text-xs flex items-center justify-between transition">
+                            <span><i class="fa-solid fa-download mr-2"></i>Export Conversations CSV</span>
+                            <i class="fa-solid fa-arrow-up-right-from-square text-[11px]"></i>
+                        </button>
+                        <button onclick="exportCallLogsCSV()"
+                                class="w-full py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-amber-300 font-bold text-xs flex items-center justify-between transition">
+                            <span><i class="fa-solid fa-download mr-2"></i>Export Call Logs CSV</span>
+                            <i class="fa-solid fa-arrow-up-right-from-square text-[11px]"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 5: FIREBASE, PIN & BROADCAST -->
+        <section id="tab-firebase" class="admin-tab-panel hidden grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="bg-wa-headerDark border border-gray-700/70 rounded-2xl p-5 space-y-4 shadow-lg">
+                <h2 class="font-extrabold text-base text-white flex items-center gap-2">
+                    <i class="fa-solid fa-key text-[#25D366]"></i> Firebase RTDB & Admin PIN
+                </h2>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 mb-1">Firebase Realtime Database URL</label>
+                    <input id="cfg-rtdb-url" type="url"
+                           class="w-full bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2.5 text-xs font-mono text-gray-200 focus:outline-none focus:ring-2 focus:ring-[#25D366]">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 mb-1">Change Admin PIN</label>
+                    <input id="cfg-admin-pin" type="text" maxlength="10" placeholder="1234"
+                           class="w-full bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-[#25D366]">
+                </div>
+
+                <button onclick="saveFirebaseAndPin()" class="w-full py-3 rounded-xl bg-[#008069] hover:bg-[#006a57] text-white font-bold text-sm shadow-lg transition active:scale-95">
+                    Save PIN & Reconnect Firebase RTDB
+                </button>
+            </div>
+
+            <div class="bg-wa-headerDark border border-gray-700/70 rounded-2xl p-5 space-y-4 shadow-lg">
+                <h2 class="font-extrabold text-base text-white flex items-center gap-2">
+                    <i class="fa-solid fa-bullhorn text-[#25D366]"></i> Broadcast Notice to All Chats
+                </h2>
+                <p class="text-xs text-gray-400">Send an instant announcement message into every active conversation and sync with Firebase RTDB.</p>
+                <div class="flex gap-2">
+                    <input id="broadcast-text-input" type="text" placeholder="Write announcement or notice..."
+                           class="flex-1 bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#25D366]">
+                    <button onclick="sendBroadcastNotice()" class="px-4 py-2.5 rounded-xl bg-[#25D366] hover:bg-emerald-400 text-gray-950 font-extrabold text-xs shrink-0 transition">
+                        Send
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 6: NEW SETTING (DYNAMIC FUTURE OPTIONS BUILDER + RTDB SYNC) -->
+        <section id="tab-newsettings" class="admin-tab-panel hidden grid-cols-1 lg:grid-cols-2 gap-5">
+            <!-- CREATE NEW SETTING OPTION -->
+            <div class="bg-wa-headerDark border border-gray-700/70 rounded-2xl p-5 space-y-4 shadow-lg">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-extrabold text-base text-white flex items-center gap-2">
+                        <i class="fa-solid fa-plus-circle text-[#25D366]"></i> Add New Setting Option
+                    </h2>
+                    <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#25D366]/15 text-[#25D366]">Future Ready</span>
+                </div>
+                <p class="text-xs text-gray-400 leading-relaxed">
+                    ভবিষ্যতে FaceToFace অ্যাপে যেকোনো নতুন ফিচার, লিংক, আপডেট ভার্সন, বা অন/অফ সুইচ এখান থেকে তৈরি করুন—যা সরাসরি <code class="text-gray-200">facetoface_shared_v1/admin/customSettings</code>-এ সেভ ও সিঙ্ক হবে।
+                </p>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 mb-1">Setting Title / Label (অপশনের নাম)</label>
+                    <input id="new-opt-label" type="text" placeholder="e.g., App Version / Update Link / Voice Call Limit"
+                           class="w-full bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-white focus:outline-none focus:ring-2 focus:ring-[#25D366]">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-gray-400 mb-1">Setting Key (Auto / Custom)</label>
+                        <input id="new-opt-key" type="text" placeholder="e.g., app_version"
+                               class="w-full bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2.5 text-xs font-mono text-gray-200 focus:outline-none focus:ring-2 focus:ring-[#25D366]">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-400 mb-1">Option Type (ধরন)</label>
+                        <select id="new-opt-type" onchange="toggleNewOptionValueInput()" class="w-full bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#25D366]">
+                            <option value="toggle">ON / OFF Switch (Toggle)</option>
+                            <option value="text">Text / Notice (লেখা)</option>
+                            <option value="number">Number / Limit (সংখ্যা)</option>
+                            <option value="url">URL / APK Link (লিংক)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="new-opt-value-wrapper">
+                    <label id="new-opt-value-label" class="block text-xs font-bold text-gray-400 mb-1">Default State (ON / OFF)</label>
+                    <select id="new-opt-bool" class="w-full bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#25D366]">
+                        <option value="true">ON (Enabled)</option>
+                        <option value="false">OFF (Disabled)</option>
+                    </select>
+                    <input id="new-opt-value" type="text" placeholder="Enter value..."
+                           class="hidden w-full bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#25D366]">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 mb-1">Short Description (ঐচ্ছিক বিবরণ)</label>
+                    <input id="new-opt-desc" type="text" placeholder="e.g., Control new feature in TelePhone app"
+                           class="w-full bg-[#111B21] border border-gray-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-[#25D366]">
+                </div>
+
+                <button onclick="createCustomSettingOption()" class="w-full py-3 rounded-xl bg-[#008069] hover:bg-[#006a57] text-white font-bold text-sm shadow-lg transition active:scale-95 flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-plus"></i> Add New Setting & Sync Live
+                </button>
+            </div>
+
+            <!-- SAVED CUSTOM SETTINGS LIST -->
+            <div class="bg-wa-headerDark border border-gray-700/70 rounded-2xl p-5 space-y-4 shadow-lg">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-extrabold text-base text-white flex items-center gap-2">
+                        <i class="fa-solid fa-layer-group text-[#25D366]"></i> Active New Settings
+                    </h2>
+                    <span id="custom-settings-count" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/10 text-[#25D366]">0 options</span>
+                </div>
+
+                <div id="custom-settings-list" class="max-h-[420px] overflow-y-auto space-y-2.5 pr-1"></div>
+
+                <div class="pt-2 border-t border-gray-800 flex items-center justify-between gap-2">
+                    <button onclick="copyCustomSettingsJson()" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-sky-300 flex items-center gap-1.5 transition">
+                        <i class="fa-solid fa-code"></i> Copy JSON Keys
+                    </button>
+                    <button onclick="saveAndSync(); showToast('All New Settings Synced!');" class="px-4 py-2 rounded-xl bg-[#25D366] hover:bg-emerald-400 text-gray-950 text-xs font-extrabold transition">
+                        Save & Push All
+                    </button>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'facetoface_wa_clone_v5';
+        const DEFAULT_FIREBASE_DB_URL = 'https://telephone-app-2781b-default-rtdb.asia-southeast1.firebasedatabase.app';
+
+        const DEFAULT_ADMIN = {
+            pin: '1234',
+            appTitle: 'TelePhone',
+            maintenanceMode: false,
+            maintenanceReason: 'Admin has temporarily paused messenger access.',
+            callLock: false,
+            aiEnabled: true,
+            aiWelcome: 'Assalamu Alaikum! আমি TelePhone AI। মেসেজ লেখা, অনুবাদ বা যেকোনো হেল্পের জন্য আমাকে মেসেজ করুন।',
+            rtdbUrl: DEFAULT_FIREBASE_DB_URL,
+            customSettings: []
+        };
+
+        let rtdbRef = null;
+        let activeTabName = 'controls';
+        let state = loadLocalState();
+
+        function loadLocalState() {
+            try {
+                const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+                if (raw && typeof raw === 'object') {
+                    return {
+                        ...raw,
+                        admin: { ...DEFAULT_ADMIN, ...(raw.admin || {}), customSettings: Array.isArray(raw.admin?.customSettings) ? raw.admin.customSettings : [] },
+                        conversations: Array.isArray(raw.conversations) ? raw.conversations : [],
+                        phoneContacts: Array.isArray(raw.phoneContacts) ? raw.phoneContacts : [],
+                        callLogs: Array.isArray(raw.callLogs) ? raw.callLogs : []
+                    };
+                }
+            } catch (e) {}
+            return {
+                admin: { ...DEFAULT_ADMIN },
+                conversations: [],
+                phoneContacts: [],
+                callLogs: []
+            };
+        }
+
+        function sortContactsAZ(list) {
+            return [...(Array.isArray(list) ? list : [])].sort((a, b) =>
+                String(a?.name || '').localeCompare(String(b?.name || ''), undefined, { sensitivity: 'base' })
+            );
+        }
+
+        function saveAndSync() {
+            state.phoneContacts = sortContactsAZ(state.phoneContacts);
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+            if (rtdbRef) {
+                rtdbRef.update({
+                    admin: state.admin,
+                    conversations: state.conversations,
+                    phoneContacts: state.phoneContacts,
+                    callLogs: state.callLogs,
+                    updatedAt: Date.now()
+                }).catch(err => { console.warn("Admin RTDB sync failed:", err); });
+            }
+            renderDashboard();
+        }
+
+        function initFirebase(customUrl) {
+            try {
+                if (typeof firebase === 'undefined') return;
+                const dbUrl = (customUrl || state.admin?.rtdbUrl || DEFAULT_FIREBASE_DB_URL).trim();
+                const appName = 'facetoface_admin_' + btoa(dbUrl).slice(0, 12);
+                const existing = firebase.apps.find(a => a.name === appName);
+                const app = existing || firebase.initializeApp({ databaseURL: dbUrl }, appName);
+                rtdbRef = app.database().ref('facetoface_shared_v1');
+                rtdbRef.off('value');
+                rtdbRef.on('value', snap => {
+                    const data = snap.val();
+                    if (!data) return;
+                    if (data.admin) state.admin = { ...DEFAULT_ADMIN, ...state.admin, ...data.admin, customSettings: Array.isArray(data.admin.customSettings) ? data.admin.customSettings : (state.admin.customSettings || []) };
+                    if (Array.isArray(data.conversations)) state.conversations = data.conversations;
+                    if (Array.isArray(data.phoneContacts)) state.phoneContacts = sortContactsAZ(data.phoneContacts);
+                    if (Array.isArray(data.callLogs)) state.callLogs = data.callLogs;
+                    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+                    populateFormInputs();
+                    renderDashboard();
+                    const badge = document.getElementById('rtdb-status-badge');
+                    if (badge) badge.textContent = 'RTDB Live';
+                });
+            } catch (e) {
+                console.warn('Firebase init error:', e);
+                const badge = document.getElementById('rtdb-status-badge');
+                if (badge) badge.textContent = 'RTDB Local';
+            }
+        }
+
+        function switchTab(tabName) {
+            activeTabName = tabName;
+            document.querySelectorAll('.admin-tab-panel').forEach(panel => {
+                const isTarget = panel.id === 'tab-' + tabName;
+                panel.classList.toggle('hidden', !isTarget);
+                if (panel.classList.contains('grid')) {
+                    panel.classList.toggle('grid', isTarget);
+                }
+            });
+            document.querySelectorAll('.admin-tab-btn').forEach(btn => {
+                const active = btn.dataset.tab === tabName;
+                btn.className = active
+                    ? 'admin-tab-btn px-4 py-2.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition bg-[#008069] text-white shadow'
+                    : 'admin-tab-btn px-4 py-2.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition bg-wa-headerDark text-gray-300 hover:bg-wa-hoverDark border border-gray-700/70';
+            });
+        }
+
+        function showToast(msg) {
+            const box = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            el.className = 'bg-white text-gray-900 px-4 py-2.5 rounded-full text-xs font-extrabold shadow-xl';
+            el.textContent = msg;
+            box.appendChild(el);
+            setTimeout(() => el.remove(), 2600);
+        }
+
+        function unlockAdminPanel() {
+            const entered = document.getElementById('admin-pin-input').value.trim();
+            const expectedPin = String(state.admin?.pin || DEFAULT_ADMIN.pin);
+            if (entered !== expectedPin) {
+                showToast('Incorrect Admin PIN!');
+                return;
+            }
+            document.getElementById('admin-pin-lock').classList.add('hidden');
+            document.getElementById('admin-dashboard').classList.remove('hidden');
+            populateFormInputs();
+            renderDashboard();
+            showToast('Admin Panel Unlocked');
+        }
+
+        function lockAdminPanel() {
+            document.getElementById('admin-pin-input').value = '';
+            document.getElementById('admin-dashboard').classList.add('hidden');
+            document.getElementById('admin-pin-lock').classList.remove('hidden');
+        }
+
+        function populateFormInputs() {
+            const adm = state.admin || DEFAULT_ADMIN;
+            const titleEl = document.getElementById('cfg-app-title');
+            if (!titleEl) return;
+            titleEl.value = adm.appTitle || DEFAULT_ADMIN.appTitle;
+            document.getElementById('cfg-maintenance-mode').checked = !!adm.maintenanceMode;
+            document.getElementById('cfg-maintenance-reason').value = adm.maintenanceReason || DEFAULT_ADMIN.maintenanceReason;
+            document.getElementById('cfg-call-lock').checked = !!adm.callLock;
+            document.getElementById('cfg-ai-enabled').checked = adm.aiEnabled !== false;
+            document.getElementById('cfg-ai-welcome').value = adm.aiWelcome || DEFAULT_ADMIN.aiWelcome;
+            document.getElementById('cfg-admin-pin').value = adm.pin || DEFAULT_ADMIN.pin;
+            document.getElementById('cfg-rtdb-url').value = adm.rtdbUrl || DEFAULT_FIREBASE_DB_URL;
+        }
+
+        function saveAdminConfig() {
+            state.admin = {
+                ...state.admin,
+                pin: document.getElementById('cfg-admin-pin').value.trim() || state.admin.pin || DEFAULT_ADMIN.pin,
+                appTitle: document.getElementById('cfg-app-title').value.trim() || DEFAULT_ADMIN.appTitle,
+                maintenanceMode: document.getElementById('cfg-maintenance-mode').checked,
+                maintenanceReason: document.getElementById('cfg-maintenance-reason').value.trim() || DEFAULT_ADMIN.maintenanceReason,
+                callLock: document.getElementById('cfg-call-lock').checked,
+                aiEnabled: document.getElementById('cfg-ai-enabled').checked,
+                aiWelcome: document.getElementById('cfg-ai-welcome').value.trim() || DEFAULT_ADMIN.aiWelcome
+            };
+            saveAndSync();
+            showToast('Admin settings pushed live!');
+        }
+
+        function saveFirebaseAndPin() {
+            const newPin = document.getElementById('cfg-admin-pin').value.trim() || state.admin.pin || DEFAULT_ADMIN.pin;
+            const newUrl = document.getElementById('cfg-rtdb-url').value.trim() || DEFAULT_FIREBASE_DB_URL;
+            state.admin = {
+                ...state.admin,
+                pin: newPin,
+                rtdbUrl: newUrl
+            };
+            initFirebase(newUrl);
+            saveAndSync();
+            showToast('PIN & Firebase RTDB updated!');
+        }
+
+        function sendBroadcastNotice() {
+            const input = document.getElementById('broadcast-text-input');
+            const text = input.value.trim();
+            if (!text) { showToast('Enter a broadcast notice first'); return; }
+            const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            state.conversations.forEach(c => {
+                if (!Array.isArray(c.messages)) c.messages = [];
+                c.messages.push({
+                    id: 'bc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    sender: 'peer',
+                    type: 'text',
+                    text: `📢 Admin Notice: ${text}`,
+                    time: now
+                });
+                c.lastTime = now;
+                c.unread = (c.unread || 0) + 1;
+            });
+            input.value = '';
+            saveAndSync();
+            showToast('Broadcast sent to all chats!');
+        }
+
+        function upsertContactAndChat(name, phone) {
+            const cleanName = String(name || '').trim();
+            const cleanPhone = String(phone || '').trim() || '+8801700000000';
+            if (!cleanName) return false;
+
+            const existingIdx = state.phoneContacts.findIndex(
+                c => String(c.phone || '').replace(/\s+/g, '') === cleanPhone.replace(/\s+/g, '') &&
+                     String(c.name || '').toLowerCase() === cleanName.toLowerCase()
+            );
+            if (existingIdx === -1) {
+                state.phoneContacts.push({ name: cleanName, phone: cleanPhone });
+            }
+            state.phoneContacts = sortContactsAZ(state.phoneContacts);
+
+            const cleanId = cleanPhone.toLowerCase().replace(/[^a-z0-9_-]/g, '') || ('user_' + Date.now());
+            const chatExists = state.conversations.some(
+                c => String(c.phone || '').replace(/\s+/g, '') === cleanPhone.replace(/\s+/g, '') &&
+                     String(c.name || '').toLowerCase() === cleanName.toLowerCase()
+            );
+            if (!chatExists) {
+                state.conversations.unshift({
+                    id: 'chat_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+                    name: cleanName,
+                    phone: cleanPhone,
+                    peerId: cleanId,
+                    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
+                    online: true,
+                    verified: true,
+                    isGroup: false,
+                    blocked: false,
+                    unread: 0,
+                    lastTime: 'Just now',
+                    messages: []
+                });
+            }
+            return true;
+        }
+
+        function addContactFromAdmin() {
+            const name = document.getElementById('admin-add-name').value.trim();
+            const phone = document.getElementById('admin-add-phone').value.trim() || '+880 17XX-XXXXXX';
+            if (!name) { showToast('Enter contact name'); return; }
+            upsertContactAndChat(name, phone);
+            document.getElementById('admin-add-name').value = '';
+            document.getElementById('admin-add-phone').value = '';
+            saveAndSync();
+            showToast(`${name} added to A–Z contacts & synced!`);
+        }
+
+        function removeContactByIndex(idx) {
+            const target = state.phoneContacts[idx];
+            state.phoneContacts.splice(idx, 1);
+            saveAndSync();
+            showToast(target ? `${target.name} removed` : 'Contact removed');
+        }
+
+        function toggleBlockChat(chatId) {
+            const chat = state.conversations.find(c => c.id === chatId);
+            if (!chat) return;
+            chat.blocked = !chat.blocked;
+            saveAndSync();
+            showToast(chat.blocked ? `${chat.name} blocked` : `${chat.name} unblocked`);
+        }
+
+        function deleteChatById(chatId) {
+            state.conversations = state.conversations.filter(c => c.id !== chatId);
+            saveAndSync();
+            showToast('Conversation removed');
+        }
+
+        function addCallLogEntry() {
+            const name = document.getElementById('call-peer-name').value.trim();
+            const phone = document.getElementById('call-peer-phone').value.trim() || '+8801700000000';
+            const type = document.getElementById('call-type-select').value;
+            const status = document.getElementById('call-status-select').value;
+            if (!name) { showToast('Enter peer name for call log'); return; }
+
+            state.callLogs.unshift({
+                id: 'call_' + Date.now(),
+                name,
+                phone,
+                type,
+                status,
+                time: new Date().toLocaleString()
+            });
+            document.getElementById('call-peer-name').value = '';
+            document.getElementById('call-peer-phone').value = '';
+            saveAndSync();
+            showToast('Call / Signal log added & synced!');
+        }
+
+        function clearCallLogs() {
+            state.callLogs = [];
+            saveAndSync();
+            showToast('Call logs cleared');
+        }
+
+        function parseCSVLine(line) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                if (ch === '"') {
+                    if (inQuotes && line[i + 1] === '"') {
+                        current += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (ch === ',' && !inQuotes) {
+                    result.push(current.trim());
+                    current = '';
+                } else {
+                    current += ch;
+                }
+            }
+            result.push(current.trim());
+            return result;
+        }
+
+        function handleContactsCSVFile(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = e => {
+                const text = String(e.target?.result || '');
+                const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+                if (!lines.length) {
+                    showToast('CSV file is empty!');
+                    return;
+                }
+
+                let addedCount = 0;
+                lines.forEach((line, idx) => {
+                    const cols = parseCSVLine(line);
+                    if (cols.length < 2) return;
+                    const c0 = cols[0].replace(/^["']|["']$/g, '').trim();
+                    const c1 = cols[1].replace(/^["']|["']$/g, '').trim();
+                    if (idx === 0 && c0.toLowerCase() === 'name' && c1.toLowerCase() === 'phone') {
+                        return;
+                    }
+                    if (c0 && c1) {
+                        upsertContactAndChat(c0, c1);
+                        addedCount++;
+                    }
+                });
+
+                event.target.value = '';
+                if (addedCount > 0) {
+                    saveAndSync();
+                    const statusEl = document.getElementById('csv-import-status');
+                    if (statusEl) statusEl.textContent = `Imported ${addedCount} contact(s) into A–Z list & synced to RTDB.`;
+                    showToast(`${addedCount} contact(s) added A–Z & synced!`);
+                } else {
+                    showToast('No valid Name,Phone rows found!');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function csvCell(val) {
+            const s = String(val ?? '');
+            return `"${s.replace(/"/g, '""')}"`;
+        }
+
+        function downloadCSV(filename, rows) {
+            const csvContent = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function exportAZContactsCSV() {
+            const sorted = sortContactsAZ(state.phoneContacts);
+            const rows = [['Name', 'Phone'], ...sorted.map(c => [c.name || '', c.phone || ''])];
+            downloadCSV('telephone_az_contacts.csv', rows);
+            showToast('Exported A–Z Contacts CSV!');
+        }
+
+        function exportConversationsCSV() {
+            const rows = [['Chat ID', 'Name', 'Phone', 'Blocked', 'Unread', 'Last Time', 'Messages Count']];
+            state.conversations.forEach(c => {
+                rows.push([
+                    c.id || '',
+                    c.name || '',
+                    c.phone || '',
+                    c.blocked ? 'Yes' : 'No',
+                    c.unread || 0,
+                    c.lastTime || '',
+                    Array.isArray(c.messages) ? c.messages.length : 0
+                ]);
+            });
+            downloadCSV('telephone_conversations.csv', rows);
+            showToast('Exported Conversations CSV!');
+        }
+
+        function exportCallLogsCSV() {
+            const rows = [['ID', 'Name', 'Phone', 'Type', 'Status', 'Time']];
+            state.callLogs.forEach(log => {
+                rows.push([
+                    log.id || '',
+                    log.name || '',
+                    log.phone || '',
+                    log.type || '',
+                    log.status || '',
+                    log.time || ''
+                ]);
+            });
+            downloadCSV('telephone_call_logs.csv', rows);
+            showToast('Exported Call Logs CSV!');
+        }
+
+        function syncNow() {
+            saveAndSync();
+            showToast('Synced with Firebase RTDB');
+        }
+
+        function renderDashboard() {
+            const sortedContacts = sortContactsAZ(state.phoneContacts);
+            document.getElementById('stat-chats-count').textContent = state.conversations.length;
+            document.getElementById('stat-contacts-count').textContent = sortedContacts.length;
+            document.getElementById('stat-calls-count').textContent = state.callLogs.length;
+
+            const modeEl = document.getElementById('stat-app-mode');
+            if (state.admin?.maintenanceMode) {
+                modeEl.textContent = 'Maintenance';
+                modeEl.className = 'text-lg font-extrabold text-amber-400 mt-1.5';
+            } else {
+                modeEl.textContent = 'Live';
+                modeEl.className = 'text-lg font-extrabold text-emerald-400 mt-1.5';
+            }
+
+            renderCustomSettingsList();
+
+            // A-Z Contacts list
+            const azBadge = document.getElementById('az-contacts-badge');
+            if (azBadge) azBadge.textContent = `${sortedContacts.length} contacts`;
+            const azListEl = document.getElementById('admin-az-contacts-list');
+            if (azListEl) {
+                if (!sortedContacts.length) {
+                    azListEl.innerHTML = '<p class="text-xs text-gray-500 py-3">No A–Z contacts added yet.</p>';
+                } else {
+                    azListEl.innerHTML = sortedContacts.map((c, idx) => `
+                        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#111B21] border border-gray-800">
+                            <div class="min-w-0">
+                                <p class="text-sm font-bold text-white truncate">${escapeHTML(c.name)}</p>
+                                <p class="text-[11px] text-gray-400 truncate">${escapeHTML(c.phone || '')}</p>
+                            </div>
+                            <button onclick="removeContactByIndex(${idx})" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-red-500/20 text-red-300 shrink-0">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    `).join('');
+                }
+            }
+
+            // Conversations list
+            const listEl = document.getElementById('admin-conversations-list');
+            if (!state.conversations.length) {
+                listEl.innerHTML = '<p class="text-xs text-gray-500 py-3">No conversations found yet.</p>';
+            } else {
+                listEl.innerHTML = state.conversations.map(c => `
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#111B21] border border-gray-800">
+                        <div class="min-w-0">
+                            <p class="text-sm font-bold text-white truncate">${escapeHTML(c.name)}</p>
+                            <p class="text-[11px] text-gray-400 truncate">${escapeHTML(c.phone || '')} · ${c.blocked ? '<span class="text-red-400 font-bold">Blocked</span>' : '<span class="text-emerald-400">Active</span>'}</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button onclick="toggleBlockChat('${c.id}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold ${c.blocked ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">
+                                ${c.blocked ? 'Unblock' : 'Block'}
+                            </button>
+                            ${!c.isAI ? `<button onclick="deleteChatById('${c.id}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-red-500/20 text-red-300">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>` : ''}
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            // Call Logs list
+            const callsEl = document.getElementById('admin-call-logs-list');
+            if (callsEl) {
+                if (!state.callLogs.length) {
+                    callsEl.innerHTML = '<p class="text-xs text-gray-500 py-3">No call or signal logs recorded yet.</p>';
+                } else {
+                    callsEl.innerHTML = state.callLogs.map(log => `
+                        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#111B21] border border-gray-800">
+                            <div class="min-w-0">
+                                <p class="text-sm font-bold text-white truncate">${escapeHTML(log.name)} <span class="text-[11px] font-semibold text-sky-400">(${escapeHTML(log.type || 'Call')})</span></p>
+                                <p class="text-[11px] text-gray-400 truncate">${escapeHTML(log.phone || '')} · ${escapeHTML(log.time || '')}</p>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/10 text-gray-200 shrink-0">${escapeHTML(log.status || 'Info')}</span>
+                        </div>
+                    `).join('');
+                }
+            }
+        }
+
+
+        function toggleNewOptionValueInput() {
+            const type = document.getElementById('new-opt-type').value;
+            const boolSel = document.getElementById('new-opt-bool');
+            const valInp = document.getElementById('new-opt-value');
+            const lbl = document.getElementById('new-opt-value-label');
+            if (type === 'toggle') {
+                lbl.textContent = 'Default State (ON / OFF)';
+                boolSel.classList.remove('hidden');
+                valInp.classList.add('hidden');
+            } else {
+                lbl.textContent = type === 'number' ? 'Default Number' : type === 'url' ? 'URL / Link' : 'Default Text Value';
+                boolSel.classList.add('hidden');
+                valInp.classList.remove('hidden');
+                valInp.type = type === 'number' ? 'number' : type === 'url' ? 'url' : 'text';
+                valInp.placeholder = type === 'number' ? 'e.g., 100' : type === 'url' ? 'https://...' : 'Enter value...';
+            }
+        }
+
+        function sanitizeSettingKey(raw) {
+            return String(raw || '')
+                .toLowerCase()
+                .trim()
+                .replace(/[^a-z0-9_]+/g, '_')
+                .replace(/^_+|_+$/g, '');
+        }
+
+        function createCustomSettingOption() {
+            const label = document.getElementById('new-opt-label').value.trim();
+            if (!label) {
+                showToast('Enter a Setting Title / Label first!');
+                return;
+            }
+            const rawKey = document.getElementById('new-opt-key').value.trim() || label;
+            const key = sanitizeSettingKey(rawKey) || ('setting_' + Date.now());
+            const type = document.getElementById('new-opt-type').value;
+            const desc = document.getElementById('new-opt-desc').value.trim();
+            const value = type === 'toggle'
+                ? (document.getElementById('new-opt-bool').value === 'true')
+                : document.getElementById('new-opt-value').value.trim();
+
+            if (!Array.isArray(state.admin.customSettings)) {
+                state.admin.customSettings = [];
+            }
+
+            const existingIdx = state.admin.customSettings.findIndex(item => item.key === key);
+            const entry = {
+                id: existingIdx >= 0 ? state.admin.customSettings[existingIdx].id : ('opt_' + Date.now()),
+                key,
+                label,
+                type,
+                value,
+                desc,
+                updatedAt: Date.now()
+            };
+
+            if (existingIdx >= 0) {
+                state.admin.customSettings[existingIdx] = entry;
+            } else {
+                state.admin.customSettings.unshift(entry);
+            }
+
+            document.getElementById('new-opt-label').value = '';
+            document.getElementById('new-opt-key').value = '';
+            document.getElementById('new-opt-value').value = '';
+            document.getElementById('new-opt-desc').value = '';
+
+            saveAndSync();
+            showToast(`"${label}" added & synced live!`);
+        }
+
+        function updateCustomSettingValue(idx, newValue) {
+            if (!Array.isArray(state.admin.customSettings) || !state.admin.customSettings[idx]) return;
+            state.admin.customSettings[idx].value = newValue;
+            state.admin.customSettings[idx].updatedAt = Date.now();
+            saveAndSync();
+            showToast(`Updated "${state.admin.customSettings[idx].label}"`);
+        }
+
+        function deleteCustomSettingOption(idx) {
+            if (!Array.isArray(state.admin.customSettings) || !state.admin.customSettings[idx]) return;
+            const removed = state.admin.customSettings.splice(idx, 1)[0];
+            saveAndSync();
+            showToast(`Removed "${removed.label}"`);
+        }
+
+        function copyCustomSettingsJson() {
+            const list = Array.isArray(state.admin.customSettings) ? state.admin.customSettings : [];
+            const map = {};
+            list.forEach(item => { map[item.key] = item.value; });
+            const jsonText = JSON.stringify(map, null, 2);
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(jsonText).then(() => showToast('Copied customSettings JSON!'));
+            } else {
+                showToast('JSON ready in Firebase RTDB');
+            }
+        }
+
+        function renderCustomSettingsList() {
+            const list = Array.isArray(state.admin?.customSettings) ? state.admin.customSettings : [];
+            const badge = document.getElementById('custom-settings-count');
+            if (badge) badge.textContent = `${list.length} option${list.length === 1 ? '' : 's'}`;
+
+            const container = document.getElementById('custom-settings-list');
+            if (!container) return;
+
+            if (!list.length) {
+                container.innerHTML = `
+                    <div class="p-6 rounded-xl bg-[#111B21] border border-dashed border-gray-700 text-center space-y-1">
+                        <p class="text-xs font-bold text-gray-300">No custom settings added yet</p>
+                        <p class="text-[11px] text-gray-500">Use the form on the left to add any new toggle, link, number, or text setting for TelePhone.</p>
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = list.map((item, idx) => {
+                let controlHtml = '';
+                if (item.type === 'toggle') {
+                    controlHtml = `
+                        <label class="inline-flex items-center gap-2 cursor-pointer">
+                            <span class="text-[11px] font-extrabold ${item.value ? 'text-[#25D366]' : 'text-gray-400'}">${item.value ? 'ON' : 'OFF'}</span>
+                            <input type="checkbox" ${item.value ? 'checked' : ''} onchange="updateCustomSettingValue(${idx}, this.checked)" class="w-5 h-5 accent-[#25D366] cursor-pointer">
+                        </label>`;
+                } else {
+                    const inputType = item.type === 'number' ? 'number' : item.type === 'url' ? 'url' : 'text';
+                    controlHtml = `
+                        <input type="${inputType}" value="${escapeHTML(item.value ?? '')}"
+                               onchange="updateCustomSettingValue(${idx}, this.value)"
+                               class="w-40 sm:w-48 bg-wa-headerDark border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#25D366]">`;
+                }
+
+                return `
+                    <div class="p-3 rounded-xl bg-[#111B21] border border-gray-800 flex items-center justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <p class="text-sm font-bold text-white truncate">${escapeHTML(item.label)}</p>
+                                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/5 text-gray-400">${escapeHTML(item.key)}</span>
+                            </div>
+                            ${item.desc ? `<p class="text-[11px] text-gray-400 truncate mt-0.5">${escapeHTML(item.desc)}</p>` : ''}
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            ${controlHtml}
+                            <button onclick="deleteCustomSettingOption(${idx})" class="w-8 h-8 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-400 flex items-center justify-center text-xs transition" title="Delete Option">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
+        function escapeHTML(str) {
+            return String(str || '').replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+            }[tag]));
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initFirebase();
+            populateFormInputs();
+            renderDashboard();
+        });
+    </script>
+</body>
+</html>
